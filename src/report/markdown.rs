@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap};
 use std::path::Path;
-use crate::scan::scripts::{FileHit, Report};
+use crate::scan::scripts::{FileHit, Report, Script};
 
 
-
-pub fn write_report(report: &Report, output: &Path) -> Result<(), std::io::Error> {
+pub fn write_report(report: &Report, scripts: &Vec<Script>, output: &Path) -> Result<(), std::io::Error> {
     let mut md = String::new();
     md.push_str("# BioStudySanityCheck\n\n");
+    let toc = generate_toc(&scripts) ;
+    md.push_str( &toc );
 
     // Collect all hits per script
     let mut by_script: BTreeMap<String, ScriptBucket> = BTreeMap::new();
@@ -58,15 +59,33 @@ pub fn write_report(report: &Report, output: &Path) -> Result<(), std::io::Error
 
 fn write_hits(md: &mut String, hits: &[&FileHit]) {
     for f in hits {
-        md.push_str(&format!(
-            "- line {} → {}\n  `{}`\n\n",
-            f.line,
-            f.path.display(),
-            f.snippet.trim()
-        ));
+        md.push_str(&format!("{}\n\n", f));
     }
 }
 
+fn generate_toc(scripts: &[Script]) -> String {
+    let mut out = String::from("## Table of Contents\n\n");
+
+    out.push_str("- [Scripts](#scripts)\n");
+
+    for script in scripts {
+        let title = script.path.display().to_string();
+        let anchor = anchorize(&title);
+        out.push_str(&format!("  - [{}](#{})\n", title, anchor));
+    }
+
+    out.push('\n');
+    out
+}
+
+
+fn anchorize(title: &str) -> String {
+    title
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect()
+}
 
 
 #[derive(Default)]

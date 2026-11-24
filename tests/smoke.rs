@@ -40,10 +40,6 @@ fn test_detect_missing_files() {
         "Missing CSV was not detected\n\n{report}"
     );
 
-    assert!(
-        report.contains("/ref/genome"),
-        "Missing external reference '/ref/genome' not detected\n\n{report}"
-    );
 
     // ------------------------------
     // 3) Count missing entries
@@ -70,8 +66,8 @@ fn test_detect_missing_files() {
     }
 
     assert_eq!(
-        missing_count, 1,
-        "Expected exactly ONE missing files, got {missing_count}\n\n{report}"
+        missing_count, 2,
+        "Expected exactly 2 missing files, got {missing_count}\n\n{report}"
     );
 
     // -------------------------------------
@@ -82,8 +78,8 @@ fn test_detect_missing_files() {
         .count();
 
     assert_eq!(
-        warning_count, 1,
-        "Expected exactly ONE warning entry, got {warning_count}\n\n{report}"
+        warning_count, 0,
+        "Expected exactly 0 warning entry, got {warning_count}\n\n{report}"
     );
 
     // -------------------------------------

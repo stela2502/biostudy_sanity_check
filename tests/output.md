@@ -1,40 +1,41 @@
 # BioStudySanityCheck
 
+## Table of Contents
+
+- [Scripts](#scripts)
+  - [tests/data/test_project/scripts/analyze.R](#testsdatatestprojectscriptsanalyzer)
+  - [tests/data/test_project/scripts/qc.py](#testsdatatestprojectscriptsqcpy)
+  - [tests/data/test_project/scripts/cellranger.sh](#testsdatatestprojectscriptscellrangersh)
+
 ## tests/data/test_project/scripts/analyze.R
 `tests/data/test_project/scripts/analyze.R`
 
 ### ❌ Missing Files
 
-- line 4 → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/../counts/this_file_does_not_exist.csv
-  `missing <- read.csv("../counts/this_file_does_not_exist.csv")`
+- this_file_does_not_exist.csv → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/../counts/this_file_does_not_exist.csv
+  script line 4: `missing <- read.csv("../counts/this_file_does_not_exist.csv")`
 
 ### ✅ Found Files
 
-- line 1 → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/counts/matrix.mtx
-  `counts <- Read10X("../counts/matrix.mtx")`
+- matrix.mtx → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/counts/matrix.mtx
+  script line 1: `counts <- Read10X("../counts/matrix.mtx")`
 
-- line 2 → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/counts/meta.csv
-  `meta   <- read.csv("../counts/meta.csv")`
+- meta.csv → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/counts/meta.csv
+  script line 2: `meta   <- read.csv("../counts/meta.csv")`
 
 
 ## tests/data/test_project/scripts/cellranger.sh
 `tests/data/test_project/scripts/cellranger.sh`
 
-### ⚠️ Warnings - external path 
+### ❌ Missing Files
 
-- line 7 → /ref/genome
-  `--transcriptome=/ref/genome`
-
-- line 7 → /ref/genome
-  `Relocated: /ref/genome → tests/data/test_project/ref/genome`
+- some_missing_file.txt → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/some_missing_file.txt
+  script line 10: `find ./ -name some_missing_file.txt`
 
 ### ✅ Found Files
 
-- line 5 → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/fastq
-  `--fastqs=../fastq \`
-
-- line 7 → tests/data/test_project/ref/genome
-  `--transcriptome=/ref/genome`
+- fastq → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/fastq
+  script line 5: `--fastqs=../fastq \`
 
 
 ## tests/data/test_project/scripts/qc.py
@@ -42,7 +43,7 @@
 
 ### ✅ Found Files
 
-- line 3 → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/counts/meta.csv
-  `df = pd.read_csv("../counts/meta.csv")`
+- meta.csv → /home/med-sal/git_Projects/biostudy_sanity_check/tests/data/test_project/counts/meta.csv
+  script line 3: `df = pd.read_csv("../counts/meta.csv")`
 
 

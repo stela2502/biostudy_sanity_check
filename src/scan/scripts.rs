@@ -23,12 +23,16 @@ pub struct FileHit {
 
 impl fmt::Display for FileHit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let filename = self.path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(self.path.to_str().unwrap_or("<invalid-path>"));
         write!(
             f,
-            "{}:{} → {}\n    {}",
-            self.script,
-            self.line,
+            "- {} → {}\n  script line {}: `{}`",
+            filename,
             self.path.display(),
+            self.line,
             self.snippet
         )
     }
@@ -44,7 +48,10 @@ pub struct Report {
 pub fn scan_scripts(root: &Path, ollama: Option<&Ollama>) -> Vec<Script> {
     let mut scripts = vec![];
 
-    for entry in WalkDir::new(root).into_iter().filter_map(Result::ok) {
+    for entry in WalkDir::new(root)
+        .into_iter().
+        filter_map(Result::ok).
+        filter(|e| !is_ipynb_checkpoint(e.path())) {
         let path = entry.path();
 
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
@@ -60,6 +67,58 @@ pub fn scan_scripts(root: &Path, ollama: Option<&Ollama>) -> Vec<Script> {
     }
 
     scripts
+}
+fn is_ipynb_checkpoint(path: &Path) -> bool {
+    path.components()
+        .any(|c| c.as_os_str() == ".ipynb_checkpoints")
+}
+
+fn is_shell_like_line(line: &str) -> bool {
+    let l = line.trim_start();
+
+    l.starts_with('!')
+        || l.contains('|')
+        || l.contains(" >")
+        || l.contains("2>")
+        || l.contains("&&")
+        || l.contains("||")
+        || l.contains(';')
+}
+
+fn is_sane_path_token(s: &str) -> bool {
+    let s = s.trim();
+
+    // No quoting allowed in filesystem paths
+    if s.contains('"') || s.contains('\'') {
+        return false;
+    }
+
+    // No shell junk
+    if s.contains('|') || s.contains(';') || s.contains('&') {
+        return false;
+    }
+
+    // No sed/regex nonsense
+    if s.contains("\\")
+        || s.contains("[:")
+        || s.contains("]/")
+        || s.contains("/g")
+        || s.contains("/d")
+    {
+        return false;
+    }
+
+    // Must look like a path (extension OR directory)
+    if !(s.contains('/') || s.contains('.')) {
+        return false;
+    }
+
+    // Don't allow leading flags
+    if s.starts_with('-') {
+        return false;
+    }
+
+    true
 }
 
 pub fn extract_references(path: &Path, ollama: Option<&Ollama>) -> Vec<FileHit> {
@@ -83,19 +142,26 @@ pub fn extract_references(path: &Path, ollama: Option<&Ollama>) -> Vec<FileHit> 
         let ln = lineno + 1;
 
         for cap in quoted.captures_iter(line) {
-            insert_hit(&mut found, &mut seen, &cap[1], ln, line, &script);
+            try_insert_hit(&mut found, &mut seen, &cap[1], ln, line, &script);
         }
 
         for cap in flags.captures_iter(line) {
             let value = &cap[1];
 
+            if ! is_sane_path_token( value ){
+                continue
+            }
+
             #[cfg(debug_assertions)]
             println!("CLI MATCH {} -> {}", &cap[0], value);
 
             if value.starts_with('$') { continue; }
-            if !value.contains('/') && !value.contains('.') { continue; }
+            if !value.contains('/') && !value.contains('.') { continue; }            
+            if is_shell_like_line( value ) {
+                continue;
+            }
 
-            insert_hit(&mut found, &mut seen, value, ln, line, &script);
+            try_insert_hit(&mut found, &mut seen, value, ln, line, &script);
         }
 
         for cap in separate.captures_iter(line) {
@@ -104,7 +170,7 @@ pub fn extract_references(path: &Path, ollama: Option<&Ollama>) -> Vec<FileHit> 
             if value.starts_with('$') { continue; }
             if !value.contains('/') && !value.contains('.') { continue; }
 
-            insert_hit(&mut found, &mut seen, value, ln, line, &script);
+            try_insert_hit(&mut found, &mut seen, value, ln, line, &script);
         }
     }
 
@@ -113,7 +179,7 @@ pub fn extract_references(path: &Path, ollama: Option<&Ollama>) -> Vec<FileHit> 
         match ai.analyze_script(path) {
             Ok(result) => {
                 for p in result.inputs {
-                    insert_hit(&mut found, &mut seen, &p, 0, "AI inferred", &script);
+                    try_insert_hit(&mut found, &mut seen, &p, 0, "AI inferred", &script);
                 }
             }
             Err(e) => {
@@ -192,6 +258,63 @@ fn find_relocated(hit: &FileHit, root: &Path) -> Option<PathBuf> {
     None
 }
 
+
+fn normalize_candidate(raw: &str) -> Option<String> {
+    let mut v = raw.trim();
+
+    // Strip shell magic prefix
+    if let Some(s) = v.strip_prefix('!') {
+        v = s.trim();
+    }
+
+    // Reject shell commands
+    if v.contains('|') || v.contains("&&") || v.contains("||") || v.contains(';') {
+        return None;
+    }
+
+    // Reject flags / options
+    if v.starts_with('-') {
+        return None;
+    }
+
+    // sed / regex patterns (more precise)
+    if v.contains("[:")
+        || v.ends_with("/g")
+        || v.ends_with("/d") 
+    {
+        return None;
+    }
+
+
+    // Remove surrounding quotes
+    let v = v.trim_matches(&['"', '\''][..]);
+
+    /* Must look like filesystem path
+    if !(v.contains('/') || v.contains('.')) {
+        return None;
+    }
+    */
+
+    Some(v.to_string())
+}
+
+fn try_insert_hit(
+    found: &mut Vec<FileHit>,
+    seen: &mut HashSet<PathBuf>,
+    raw: &str,
+    ln: usize,
+    line: &str,
+    script: &String,
+) {
+    let raw = raw.trim();
+
+    if let Some(path) = normalize_candidate(raw) {
+        insert_hit(found, seen, &path, ln, line, script );
+    }else {
+        println!("Rejected shell glibberish: {raw}")
+    }
+}
+
 // helper function
 fn insert_hit(
     out: &mut Vec<FileHit>,
@@ -199,7 +322,7 @@ fn insert_hit(
     raw: &str,
     line: usize,
     snippet: &str,
-    script: &str,
+    script: &String,
 ) {
     let pb = PathBuf::from(raw);
 
